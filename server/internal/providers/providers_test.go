@@ -589,6 +589,101 @@ func TestAntigravityAICodeFetchQuotaStatusWeeklyAndLegacyCLIFallback(t *testing.
 	}
 }
 
+func TestAntigravityPrefersDailyCCPAWithCLIUserAgentOverUnusedAICodePool(t *testing.T) {
+	aicodeCalled := false
+	seenDailySummaryUA := ""
+
+	withMockHTTP(t, func(r *http.Request) (*http.Response, error) {
+		switch {
+		case r.URL.Host == "aicode.googleapis.com" && r.URL.Path == "/v1alpha:fetchQuotaStatus":
+			aicodeCalled = true
+			// Simulate prod AICode pool returning misleading 100% across all buckets.
+			return jsonResp(200, `{
+				"quotaSummary": {
+					"groups": [
+						{
+							"displayName": "Gemini Models",
+							"buckets": [
+								{"bucketId": "gemini-weekly", "displayName": "Weekly Limit Remaining", "refreshWindowLabel": "weekly", "remainingFraction": 1.0, "resetTime": "2026-12-15T07:30:00Z"},
+								{"bucketId": "gemini-5h", "displayName": "Five Hour Limit Remaining", "refreshWindowLabel": "5h", "remainingFraction": 1.0, "resetTime": "2026-12-08T12:30:00Z"}
+							]
+						},
+						{
+							"displayName": "Claude and GPT models",
+							"buckets": [
+								{"bucketId": "3p-weekly", "displayName": "Weekly Limit Remaining", "refreshWindowLabel": "weekly", "remainingFraction": 1.0},
+								{"bucketId": "3p-5h", "displayName": "Five Hour Limit Remaining", "refreshWindowLabel": "5h", "remainingFraction": 1.0}
+							]
+						}
+					]
+				}
+			}`), nil
+		case r.URL.Host == "daily-cloudcode-pa.googleapis.com" && strings.HasSuffix(r.URL.Path, ":loadCodeAssist"):
+			return jsonResp(200, `{"cloudaicompanionProject":"aicode-consumers","paidTier":{"id":"g1-ultra-lite-tier","name":"Google AI Ultra"}}`), nil
+		case r.URL.Host == "daily-cloudcode-pa.googleapis.com" && strings.HasSuffix(r.URL.Path, ":retrieveUserQuotaSummary"):
+			seenDailySummaryUA = r.Header.Get("User-Agent")
+			// Daily CCPA only includes Gemini Models when User-Agent carries the `antigravity/cli/...` prefix.
+			if !strings.HasPrefix(seenDailySummaryUA, "antigravity/cli/") {
+				return jsonResp(200, `{
+					"groups": [{
+						"displayName": "Claude and GPT models",
+						"buckets": [
+							{"bucketId": "3p-weekly", "displayName": "Weekly Limit Remaining", "window": "weekly", "remainingFraction": 1.0},
+							{"bucketId": "3p-5h", "displayName": "Five Hour Limit Remaining", "window": "5h", "remainingFraction": 1.0}
+						]
+					}]
+				}`), nil
+			}
+			return jsonResp(200, `{
+				"groups": [
+					{
+						"displayName": "Gemini Models",
+						"buckets": [
+							{"bucketId": "gemini-weekly", "displayName": "Weekly Limit Remaining", "window": "weekly", "remainingFraction": 0.69, "resetTime": "2026-12-13T09:11:14Z"},
+							{"bucketId": "gemini-5h", "displayName": "Five Hour Limit Remaining", "window": "5h", "remainingFraction": 0.88, "resetTime": "2026-12-08T11:56:45Z"}
+						]
+					},
+					{
+						"displayName": "Claude and GPT models",
+						"buckets": [
+							{"bucketId": "3p-weekly", "displayName": "Weekly Limit Remaining", "window": "weekly", "remainingFraction": 1.0},
+							{"bucketId": "3p-5h", "displayName": "Five Hour Limit Remaining", "window": "5h", "remainingFraction": 1.0}
+						]
+					}
+				]
+			}`), nil
+		default:
+			return jsonResp(404, `{}`), nil
+		}
+	})
+
+	reg := NewRegistry()
+	agy, _ := reg.Get("antigravity_oauth")
+	res, err := agy.Fetch(context.Background(), model.EntryConfig{
+		AuthMode:     "oauth",
+		Secret:       "ya29.live-cli",
+		AccountEmail: "alice@example.com",
+	})
+	if err != nil {
+		t.Fatalf("antigravity fetch failed: %v", err)
+	}
+	if !strings.HasPrefix(seenDailySummaryUA, "antigravity/cli/") {
+		t.Fatalf("expected antigravity/cli/ User-Agent on daily retrieveUserQuotaSummary, got %q", seenDailySummaryUA)
+	}
+	if aicodeCalled {
+		t.Fatalf("expected daily CCPA full summary to avoid querying unused aicode.googleapis.com pool")
+	}
+	if len(res.Windows) != 4 {
+		t.Fatalf("expected 4 windows from daily CCPA summary, got %+v", res.Windows)
+	}
+	if res.Windows[0].Key != "gemini_5h" || res.Windows[0].RemainingPercent != 88.0 {
+		t.Fatalf("expected Gemini 5h 88%% remaining, got %+v", res.Windows[0])
+	}
+	if res.Windows[1].Key != "gemini_weekly" || res.Windows[1].RemainingPercent != 69.0 {
+		t.Fatalf("expected Gemini weekly 69%% remaining, got %+v", res.Windows[1])
+	}
+}
+
 func TestGeminiAPIKeyModesAndErrorClassification(t *testing.T) {
 	var generateStatus int = 200
 	var generateBody string = `{"candidates":[{"content":{"parts":[{"text":"pong"}]}}]}`
