@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"time"
@@ -64,7 +65,8 @@ func (p *antigravityProvider) Fetch(ctx context.Context, cfg model.EntryConfig) 
 
 func fetchGoogleCodeAssist(ctx context.Context, cfg model.EntryConfig) (FetchResult, error) {
 	providerID := "antigravity_oauth"
-	userAgent := "antigravity/2.0.0 darwin/arm64"
+	// daily-cloudcode-pa gates the `Gemini Models` quota summary group on the `antigravity/cli/...` User-Agent subclient prefix.
+	userAgent := fmt.Sprintf("antigravity/cli/1.5.26 (os_type=%s; arch=%s)", runtime.GOOS, runtime.GOARCH)
 	ideType := "ANTIGRAVITY"
 
 	var tokenUpd *TokenUpdate
@@ -148,10 +150,28 @@ func fetchGoogleCodeAssist(ctx context.Context, cfg model.EntryConfig) (FetchRes
 		var lastErr error
 		aicodeScopeMissing := false
 
-		// Step 2A: Query AICode FetchQuotaStatus (`GET https://aicode.googleapis.com/v1alpha:fetchQuotaStatus`).
-		// `agy` 1.5+ routes consumer/pro/ultra accounts to AICode, which returns BOTH `Gemini Models` (`gemini-weekly` + `gemini-5h`)
-		// AND `Claude and GPT models` (`3p-weekly` + `3p-5h`), whereas CCPA `retrieveUserQuotaSummary` only returns 3P buckets.
-		if customBase == "" {
+		// Step 2A: Query CCPA RetrieveUserQuotaSummary first (`POST <activeBases>/v1internal:retrieveUserQuotaSummary`).
+		// Matches `agy` CLI's primary path: with the `antigravity/cli/...` User-Agent, `daily-cloudcode-pa` returns BOTH
+		// `Gemini Models` (`gemini-weekly` + `gemini-5h`) AND `Claude and GPT models` (`3p-weekly` + `3p-5h`) from the
+		// active daily quota pool, whereas `aicode.googleapis.com` can return an unused 100% prod pool.
+		for _, base := range activeBases {
+			raw, code, err := doJSONBodyRequest(ctx, http.MethodPost, base+"/v1internal:retrieveUserQuotaSummary", hdrs, reqPayload)
+			if code == http.StatusUnauthorized {
+				return projectID, tierLabel, aiCredits, nil, nil, code, errors.New("Google OAuth 令牌已过期")
+			}
+			if err == nil && code >= 200 && code < 300 {
+				parsed := parseRetrieveUserQuotaSummary(raw)
+				if len(parsed) > 0 {
+					summaryItems = parsed
+					break
+				}
+			}
+		}
+
+		// Step 2B: Fallback to AICode FetchQuotaStatus (`GET https://aicode.googleapis.com/v1alpha:fetchQuotaStatus`)
+		// only when CCPA summary was unavailable or omitted Gemini/3P families (e.g. non-CCPA accounts).
+		var aicodeFallbackModels []rawModelQuotaItem
+		if customBase == "" && (!hasSummaryFamily(summaryItems, "gemini") || !hasSummaryFamily(summaryItems, "3p") || !hasSummaryWindowKey(summaryItems, "gemini_weekly")) {
 			raw, code, err := doJSONRequest(ctx, http.MethodGet, googleAICodeProd+"/v1alpha:fetchQuotaStatus", hdrs)
 			if code == http.StatusUnauthorized {
 				return projectID, tierLabel, aiCredits, nil, nil, code, errors.New("Google OAuth 令牌已过期")
@@ -159,33 +179,16 @@ func fetchGoogleCodeAssist(ctx context.Context, cfg model.EntryConfig) (FetchRes
 			if err == nil && code >= 200 && code < 300 {
 				aSummary, aModels, aCredits := parseAICodeFetchQuotaStatus(raw)
 				if len(aSummary) > 0 {
-					summaryItems = aSummary
+					summaryItems = mergeSummaryWindowItems(summaryItems, aSummary)
 				}
 				if len(aModels) > 0 {
-					items = aModels
+					aicodeFallbackModels = aModels
 				}
 				if aCredits > 0 && aiCredits == 0 {
 					aiCredits = aCredits
 				}
 			} else if code == http.StatusForbidden && strings.Contains(string(raw), "ACCESS_TOKEN_SCOPE_INSUFFICIENT") {
 				aicodeScopeMissing = true
-			}
-		}
-
-		// Step 2B: Fallback to CCPA RetrieveUserQuotaSummary when AICode summary wasn't returned.
-		if len(summaryItems) == 0 {
-			for _, base := range activeBases {
-				raw, code, err := doJSONBodyRequest(ctx, http.MethodPost, base+"/v1internal:retrieveUserQuotaSummary", hdrs, reqPayload)
-				if code == http.StatusUnauthorized {
-					return projectID, tierLabel, aiCredits, nil, nil, code, errors.New("Google OAuth 令牌已过期")
-				}
-				if err == nil && code >= 200 && code < 300 {
-					parsed := parseRetrieveUserQuotaSummary(raw)
-					if len(parsed) > 0 {
-						summaryItems = parsed
-					}
-					break
-				}
 			}
 		}
 
@@ -242,7 +245,9 @@ func fetchGoogleCodeAssist(ctx context.Context, cfg model.EntryConfig) (FetchRes
 
 		if (!hasSummaryFamily(summaryItems, "gemini") || !hasSummaryFamily(summaryItems, "3p")) && len(items) == 0 {
 			if !tryFetchModels() && lastStatus != http.StatusUnauthorized {
-				_ = tryRetrieveQuota()
+				if !tryRetrieveQuota() && len(aicodeFallbackModels) > 0 {
+					items = aicodeFallbackModels
+				}
 			}
 		}
 
@@ -717,6 +722,31 @@ func hasSummaryWindowKey(items []summaryWindowItem, key string) bool {
 		}
 	}
 	return false
+}
+
+func mergeSummaryWindowItems(primary, fallback []summaryWindowItem) []summaryWindowItem {
+	if len(primary) == 0 {
+		return fallback
+	}
+	if len(fallback) == 0 {
+		return primary
+	}
+	seen := make(map[string]bool, len(primary))
+	merged := make([]summaryWindowItem, 0, len(primary)+len(fallback))
+	for _, it := range primary {
+		seen[it.Key] = true
+		merged = append(merged, it)
+	}
+	for _, it := range fallback {
+		if !seen[it.Key] {
+			seen[it.Key] = true
+			merged = append(merged, it)
+		}
+	}
+	sort.SliceStable(merged, func(i, j int) bool {
+		return merged[i].Order < merged[j].Order
+	})
+	return merged
 }
 
 func mergeAntigravityWindows(summaryItems []summaryWindowItem, modelItems []rawModelQuotaItem) []model.QuotaWindow {
