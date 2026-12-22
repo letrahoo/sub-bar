@@ -32,6 +32,8 @@ type TokenUpdate struct {
 type FetchResult struct {
 	PlanLabel     string
 	AccountEmail  string
+	Icon          string
+	AccentColor   string
 	PrimaryMetric string
 	Status        model.StatusLevel
 	StatusReason  string
@@ -67,6 +69,7 @@ func NewRegistry() *Registry {
 		&siliconflowProvider{},
 		&openaiBillingProvider{},
 		&customHTTPProvider{},
+		&customCommandProvider{},
 		&manualProvider{},
 	}
 	for _, p := range list {

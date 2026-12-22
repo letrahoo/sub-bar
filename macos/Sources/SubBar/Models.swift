@@ -79,6 +79,8 @@ struct EntrySnapshot: Codable, Identifiable {
     let providerLabel: String
     let kind: String // "subscription" | "balance"
     let badge: String
+    let icon: String?
+    let accentColor: String?
     let enabled: Bool
     let pinned: Bool
     let sortOrder: Int
@@ -115,7 +117,10 @@ struct EntrySnapshot: Codable, Identifiable {
         func mostUsed(_ list: [QuotaWindow]) -> QuotaWindow? {
             list.max { $0.usedPercent < $1.usedPercent }
         }
-        if let short = mostUsed(quota.filter { ($0.windowSeconds ?? 18000) <= 86400 }),
+        if let short = mostUsed(quota.filter {
+            let ws = $0.windowSeconds ?? 0
+            return ws > 0 && ws <= 86400
+        }),
            let long = mostUsed(quota.filter { ($0.windowSeconds ?? 0) >= 5 * 86400 }) {
             return [short, long]
         }
@@ -192,6 +197,8 @@ struct EntryConfigPublic: Codable, Identifiable {
     let provider: String
     let kind: String
     let badge: String?
+    let icon: String?
+    let accentColor: String?
     let enabled: Bool
     let pinned: Bool
     let sortOrder: Int
@@ -208,6 +215,9 @@ struct EntryConfigPublic: Codable, Identifiable {
     let method: String?
     let authHeader: String?
     let authPrefix: String?
+    let commandPath: String?
+    let commandArgs: String?
+    let commandTimeoutSeconds: Int?
     let probeMode: String?
     let probeModel: String?
     let currency: String?
@@ -268,19 +278,21 @@ struct OAuthStatusResponse: Codable {
     let snapshot: EntrySnapshot?
 }
 
-// Everforest Dark: warm gold for actions, forest green for healthy usage.
+// Everforest Dark: calm surface layering, warm gold actions, forest green healthy ticks.
 enum HCTheme {
     private static func rgb(_ hex: UInt32) -> Color {
         Color(.sRGB, red: Double(hex >> 16) / 255, green: Double((hex >> 8) & 255) / 255, blue: Double(hex & 255) / 255)
     }
 
-    static let bg = rgb(0x2d353b)
-    static let card = rgb(0x343f44)
-    static let cardElevated = rgb(0x3d484d)
-    static let border = rgb(0x56635d)
-    static let textPrimary = rgb(0xd3c6aa)
-    static let textSecondary = rgb(0xc1c7b5)
-    static let textMuted = rgb(0xa2afa1)
+    static let bg = rgb(0x272e33)
+    static let card = rgb(0x323c42)
+    static let cardElevated = rgb(0x3b464c)
+    static let border = rgb(0x4b5856)
+    static let hairline = rgb(0x5a6864).opacity(0.32)
+    static let tickInactive = rgb(0x4d5b5e).opacity(0.62)
+    static let textPrimary = rgb(0xd8caac)
+    static let textSecondary = rgb(0xbac4b8)
+    static let textMuted = rgb(0x859289)
     static let accent = rgb(0xe6c384)
     static let ok = rgb(0x83c995)
     static let warn = rgb(0xe69875)
@@ -292,6 +304,72 @@ enum HCTheme {
         case "warning", "stale": return warn
         case "critical", "error": return crit
         default: return textMuted
+        }
+    }
+
+    static func resolveBrand(provider: String, iconOverride: String?, accentOverride: String?) -> (icon: MaterialIcon, color: Color) {
+        let defaults: (MaterialIcon, Color) = {
+            switch provider.lowercased() {
+            case "antigravity_oauth": return (.sparkle, rgb(0x7fbbb3))
+            case "codex_oauth": return (.hexagon, rgb(0x83c995))
+            case "claude_oauth": return (.sunburst, rgb(0xe69875))
+            case "gemini_api": return (.diamond, rgb(0x9ea4e6))
+            case "kimi_oauth", "moonshot": return (.moon, rgb(0x8fa8d8))
+            case "deepseek": return (.bolt, rgb(0x78a9d6))
+            case "openrouter": return (.globe, rgb(0x6ec4b0))
+            case "siliconflow": return (.bolt, rgb(0xc59bd6))
+            case "openai_billing": return (.wallet, rgb(0x83c995))
+            case "custom_http": return (.globe, rgb(0x73b8b2))
+            case "custom_command": return (.terminal, rgb(0xe6c384))
+            case "manual": return (.bookmark, rgb(0xc8b58a))
+            default: return (.chart, rgb(0x859289))
+            }
+        }()
+
+        let icon = parseIconPreset(iconOverride) ?? defaults.0
+        let color = parseAccentColor(accentOverride) ?? defaults.1
+        return (icon, color)
+    }
+
+    private static func parseIconPreset(_ raw: String?) -> MaterialIcon? {
+        guard let key = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !key.isEmpty else {
+            return nil
+        }
+        switch key {
+        case "pulse", "wave", "waveform": return .pulse
+        case "sparkle", "star": return .sparkle
+        case "hexagon", "hex", "code": return .hexagon
+        case "sunburst", "sun": return .sunburst
+        case "diamond": return .diamond
+        case "moon": return .moon
+        case "layers", "pack", "stack": return .layers
+        case "terminal", "cli", "cmd": return .terminal
+        case "bolt", "lightning", "api": return .bolt
+        case "globe", "http", "web": return .globe
+        case "wallet", "balance": return .wallet
+        case "bookmark", "sub": return .bookmark
+        default: return nil
+        }
+    }
+
+    private static func parseAccentColor(_ raw: String?) -> Color? {
+        guard let s = raw?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(), !s.isEmpty else {
+            return nil
+        }
+        switch s {
+        case "amber", "gold": return rgb(0xe6c384)
+        case "purple", "violet": return rgb(0xd699b6)
+        case "blue", "cyan": return rgb(0x7fbbb3)
+        case "green", "emerald": return rgb(0x83c995)
+        case "orange": return rgb(0xe69875)
+        case "teal": return rgb(0x6ec4b0)
+        case "red", "coral": return rgb(0xe67e80)
+        case "slate": return rgb(0x8fa8d8)
+        default:
+            if s.hasPrefix("#"), s.count == 7, let hex = UInt32(s.dropFirst(), radix: 16) {
+                return rgb(hex)
+            }
+            return nil
         }
     }
 }

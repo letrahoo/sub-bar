@@ -30,7 +30,38 @@ The app starts its bundled server on `127.0.0.1:8328` and stops it on quit. The 
 | DeepSeek, OpenRouter, Moonshot, SiliconFlow | API balance |
 | OpenAI-compatible billing (NewAPI / OneAPI) | API balance |
 | Custom HTTP JSON endpoint | Quota or balance |
+| Local command / script (JSON stdout) | Quota or balance |
 | Manual ledger / fixed-period subscription | Quota or balance |
+
+## Local command / script source
+
+The `Local command / script (JSON)` source executes a local executable directly (without a shell) and parses its JSON stdout. Both `balance` and `windows` can be returned together on one card:
+
+```json
+{
+  "planLabel": "Pro",
+  "icon": "pulse",
+  "accentColor": "amber",
+  "currency": "USD",
+  "balance": {
+    "available": 120.5,
+    "used": 29.5,
+    "limit": 150,
+    "details": [{ "label": "Extra pack", "value": "$0.00" }]
+  },
+  "windows": [
+    {
+      "key": "monthly",
+      "label": "Monthly quota",
+      "used": 29.5,
+      "limit": 150,
+      "usedDisplay": "$29.50 / $150.00",
+      "resetsAt": "2027-01-01T00:00:00Z",
+      "windowSeconds": 2592000
+    }
+  ]
+}
+```
 
 ## OAuth client credentials
 

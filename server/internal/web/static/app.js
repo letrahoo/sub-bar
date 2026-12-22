@@ -283,9 +283,139 @@
     }
   }
 
+  function formatPercentText(value) {
+    const rounded = Math.round(Number(value || 0) * 10) / 10;
+    if ((rounded > 0 && rounded < 10) || (rounded > 90 && rounded < 100)) {
+      return `${rounded.toFixed(1)}%`;
+    }
+    return `${rounded.toFixed(0)}%`;
+  }
+
+  function splitRatioDisplay(raw) {
+    if (!raw) return null;
+    const s = String(raw).trim();
+    if (!s || s.includes('%')) return null;
+    const idx = s.indexOf('/');
+    if (idx <= 0 || idx >= s.length - 1) return null;
+    const left = s.slice(0, idx).trim();
+    const right = s.slice(idx + 1).trim();
+    if (!left || !right) return null;
+    return [left, right];
+  }
+
+  function buildTickMeter(pct, tone, paceMarkerPct) {
+    const count = 44;
+    const clamped = Math.max(0, Math.min(100, Number(pct || 0)));
+    const activeTicks = clamped <= 0 ? 0 : Math.max(1, Math.round((clamped / 100) * count));
+    const paceIdx = typeof paceMarkerPct === 'number'
+      ? Math.min(count - 1, Math.max(0, Math.round((Math.max(0, Math.min(100, paceMarkerPct)) / 100) * (count - 1))))
+      : -1;
+
+    const meter = document.createElement('div');
+    meter.className = 'tick-meter';
+    meter.setAttribute('role', 'progressbar');
+    meter.setAttribute('aria-valuenow', String(Math.round(clamped)));
+    meter.setAttribute('aria-valuemin', '0');
+    meter.setAttribute('aria-valuemax', '100');
+
+    for (let i = 0; i < count; i += 1) {
+      const tick = document.createElement('span');
+      if (i === paceIdx) {
+        tick.className = 'tick-bar pace';
+        tick.title = `时间进度基准线 (${Math.round(paceMarkerPct)}%)`;
+      } else if (i < activeTicks) {
+        tick.className = `tick-bar filled ${tone || ''}`.trim();
+      } else {
+        tick.className = 'tick-bar';
+      }
+      meter.appendChild(tick);
+    }
+    return meter;
+  }
+
+  const ICON_SYMBOL_MAP = {
+    pulse: 'brand_pulse',
+    wave: 'brand_pulse',
+    waveform: 'brand_pulse',
+    sparkle: 'brand_sparkle',
+    star: 'brand_sparkle',
+    hexagon: 'brand_hexagon',
+    hex: 'brand_hexagon',
+    code: 'brand_hexagon',
+    sunburst: 'brand_sunburst',
+    sun: 'brand_sunburst',
+    diamond: 'brand_diamond',
+    moon: 'brand_moon',
+    layers: 'brand_layers',
+    pack: 'brand_layers',
+    stack: 'brand_layers',
+    terminal: 'brand_terminal',
+    cli: 'brand_terminal',
+    cmd: 'brand_terminal',
+    bolt: 'brand_bolt',
+    lightning: 'brand_bolt',
+    api: 'brand_bolt',
+    globe: 'brand_globe',
+    http: 'brand_globe',
+    web: 'brand_globe',
+    wallet: 'brand_wallet',
+    balance: 'brand_wallet',
+    bookmark: 'brand_bookmark',
+    sub: 'brand_bookmark',
+  };
+
+  const ACCENT_PRESET_MAP = {
+    amber: '#e6c384',
+    gold: '#e6c384',
+    purple: '#d699b6',
+    violet: '#d699b6',
+    blue: '#7fbbb3',
+    cyan: '#7fbbb3',
+    green: '#83c995',
+    emerald: '#83c995',
+    orange: '#e69875',
+    teal: '#6ec4b0',
+    red: '#e67e80',
+    coral: '#e67e80',
+    slate: '#8fa8d8',
+  };
+
+  const PROVIDER_BRAND_DEFAULTS = {
+    antigravity_oauth: { symbol: 'brand_sparkle', color: '#7fbbb3' },
+    codex_oauth: { symbol: 'brand_hexagon', color: '#83c995' },
+    claude_oauth: { symbol: 'brand_sunburst', color: '#e69875' },
+    gemini_api: { symbol: 'brand_diamond', color: '#9ea4e6' },
+    kimi_oauth: { symbol: 'brand_moon', color: '#8fa8d8' },
+    moonshot: { symbol: 'brand_moon', color: '#8fa8d8' },
+    deepseek: { symbol: 'brand_bolt', color: '#78a9d6' },
+    openrouter: { symbol: 'brand_globe', color: '#6ec4b0' },
+    siliconflow: { symbol: 'brand_bolt', color: '#c59bd6' },
+    openai_billing: { symbol: 'brand_wallet', color: '#83c995' },
+    custom_http: { symbol: 'brand_globe', color: '#73b8b2' },
+    custom_command: { symbol: 'brand_terminal', color: '#e6c384' },
+    manual: { symbol: 'brand_bookmark', color: '#c8b58a' },
+  };
+
+  function resolveBrandIdentity(item) {
+    const def = PROVIDER_BRAND_DEFAULTS[(item.provider || '').toLowerCase()] || { symbol: 'bar_chart', color: '#859289' };
+    const iconKey = (item.icon || '').trim().toLowerCase();
+    const symbol = ICON_SYMBOL_MAP[iconKey] || def.symbol;
+
+    const rawAccent = (item.accentColor || '').trim().toLowerCase();
+    let color = def.color;
+    if (ACCENT_PRESET_MAP[rawAccent]) {
+      color = ACCENT_PRESET_MAP[rawAccent];
+    } else if (/^#[0-9a-f]{6}$/.test(rawAccent)) {
+      color = rawAccent;
+    }
+    return { symbol, color };
+  }
+
   function buildCard(item) {
     const card = document.createElement('article');
     card.className = `entry-card status-${item.status}`;
+    const brand = resolveBrandIdentity(item);
+    card.style.setProperty('--card-accent', brand.color);
 
     // Header
     const head = document.createElement('div');
@@ -293,9 +423,11 @@
 
     const left = document.createElement('div');
     left.className = 'card-title-group';
-    const badge = document.createElement('span');
-    badge.className = 'badge-pill';
-    badge.textContent = item.badge || 'SUB';
+
+    const avatar = document.createElement('span');
+    avatar.className = 'brand-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.appendChild(icon(brand.symbol));
 
     const stack = document.createElement('div');
     stack.className = 'title-stack';
@@ -307,37 +439,31 @@
     h3.textContent = item.name;
     nameRow.appendChild(h3);
 
-    if (item.planLabel) {
-      const plan = document.createElement('span');
-      plan.className = 'plan-tag';
-      plan.textContent = item.planLabel;
-      nameRow.appendChild(plan);
-    }
+    const badge = document.createElement('span');
+    badge.className = 'badge-pill';
+    badge.textContent = item.badge || 'SUB';
+    nameRow.appendChild(badge);
+
     if (item.pinned) {
       const pin = document.createElement('span');
       pin.className = 'pin-tag';
-      pin.textContent = '状态栏置顶';
+      pin.textContent = '置顶';
       nameRow.appendChild(pin);
     }
-    const stChip = document.createElement('span');
-    stChip.className = `status-chip ${item.status}`;
-    stChip.textContent = statusBadgeLabel(item.status, item.statusReason);
-    nameRow.appendChild(stChip);
+    if (item.status !== 'ok') {
+      const stChip = document.createElement('span');
+      stChip.className = `status-chip ${item.status}`;
+      stChip.textContent = statusBadgeLabel(item.status, item.statusReason);
+      nameRow.appendChild(stChip);
+    }
 
     const sub = document.createElement('div');
     sub.className = 'provider-sub';
-    sub.textContent = item.providerLabel || item.provider;
-    if (item.accountEmail) {
-      const acct = document.createElement('div');
-      acct.className = 'account-line';
-      acct.textContent = item.accountEmail;
-      acct.title = item.accountEmail;
-      sub.appendChild(acct);
-    }
+    sub.textContent = item.accountEmail || item.planLabel || item.providerLabel || item.provider;
 
     stack.appendChild(nameRow);
     stack.appendChild(sub);
-    left.appendChild(badge);
+    left.appendChild(avatar);
     left.appendChild(stack);
 
     const actions = document.createElement('div');
@@ -372,7 +498,7 @@
     head.appendChild(actions);
     card.appendChild(head);
 
-    // Windows
+    // Windows (3-line precision tick meter)
     if (item.windows && item.windows.length > 0) {
       const wList = document.createElement('div');
       wList.className = 'windows-list';
@@ -380,70 +506,87 @@
         const wEl = document.createElement('div');
         wEl.className = 'win-item';
 
-        const pctVal = state.showRemaining ? w.remainingPercent : w.usedPercent;
-        const pctLabel = w.key === 'cycle'
-          ? (w.usedDisplay || `已过 ${w.usedPercent.toFixed(0)}%`)
-          : (state.showRemaining ? `剩余 ${pctVal.toFixed(0)}%` : `已用 ${pctVal.toFixed(0)}%`);
+        const isCycle = w.key === 'cycle';
+        const shownPct = (state.showRemaining && !isCycle) ? w.remainingPercent : w.usedPercent;
+        const cdText = formatCountdown(w.resetsAt);
 
+        // Line 1: label + inline clock countdown
         const top = document.createElement('div');
         top.className = 'win-top';
         const lbl = document.createElement('span');
         lbl.className = 'win-label';
         lbl.textContent = w.label;
-        const met = document.createElement('span');
-        met.className = 'win-metric';
-        met.textContent = w.usedDisplay && w.key === 'quota'
-          ? `${w.usedDisplay} (${pctLabel})`
-          : pctLabel;
         top.appendChild(lbl);
-        top.appendChild(met);
 
-        const track = document.createElement('div');
-        track.className = 'bar-track';
-        const fill = document.createElement('div');
-        const barWidth = state.showRemaining && w.key !== 'cycle' ? w.remainingPercent : w.usedPercent;
-        let tone = '';
-        if (w.key !== 'cycle') {
-          if (w.usedPercent >= 90) tone = 'crit';
-          else if (w.usedPercent >= 75) tone = 'warn';
-        }
-        fill.className = `bar-fill ${tone}`;
-        fill.style.width = `${Math.max(2, Math.min(100, barWidth))}%`;
-        track.appendChild(fill);
-
-        if (typeof w.paceDeltaPercent === 'number' && w.windowSeconds > 0 && w.resetsAt) {
-          const elapsedPct = Math.max(0, Math.min(100, w.usedPercent - w.paceDeltaPercent));
-          const markerPos = state.showRemaining ? (100 - elapsedPct) : elapsedPct;
-          const marker = document.createElement('div');
-          marker.className = 'pace-marker';
-          marker.title = `时间进度基准线 (${elapsedPct.toFixed(0)}%)`;
-          marker.style.left = `${markerPos}%`;
-          track.appendChild(marker);
-        }
-
-        const foot = document.createElement('div');
-        foot.className = 'win-foot';
-        const cd = document.createElement('span');
-        cd.className = 'countdown-span';
-        cd.dataset.reset = w.resetsAt || '';
-        cd.textContent = formatCountdown(w.resetsAt);
-        foot.appendChild(cd);
-
-        if (typeof w.paceDeltaPercent === 'number') {
+        if (cdText) {
+          const resetWrap = document.createElement('span');
+          resetWrap.className = 'win-reset';
+          resetWrap.appendChild(icon('schedule'));
+          const cd = document.createElement('span');
+          cd.className = 'countdown-span';
+          cd.dataset.reset = w.resetsAt || '';
+          cd.textContent = cdText;
+          resetWrap.appendChild(cd);
+          top.appendChild(resetWrap);
+        } else if (typeof w.paceDeltaPercent === 'number' && w.paceDeltaPercent > 8) {
           const pace = document.createElement('span');
-          if (w.paceDeltaPercent > 8) {
-            pace.className = 'pace-fast';
-            pace.textContent = `消耗超前 +${w.paceDeltaPercent.toFixed(0)}%`;
-          } else {
-            pace.className = 'pace-ok';
-            pace.textContent = `节奏稳健`;
-          }
-          foot.appendChild(pace);
+          pace.className = 'pace-fast';
+          pace.textContent = `超前 +${w.paceDeltaPercent.toFixed(0)}%`;
+          top.appendChild(pace);
         }
 
-        wEl.appendChild(top);
-        wEl.appendChild(track);
-        wEl.appendChild(foot);
+        // Line 2: hero metric + muted denominator + right-aligned percentage/pace
+        const heroRow = document.createElement('div');
+        heroRow.className = 'win-hero-row';
+        const heroLeft = document.createElement('div');
+        heroLeft.className = 'win-hero-left';
+        const heroRight = document.createElement('span');
+        heroRight.className = 'win-metric';
+
+        const ratio = !isCycle ? splitRatioDisplay(w.usedDisplay) : null;
+        if (ratio) {
+          const val = document.createElement('span');
+          val.className = 'win-hero-val';
+          val.textContent = ratio[0];
+          const den = document.createElement('span');
+          den.className = 'win-hero-den';
+          den.textContent = `/ ${ratio[1]}`;
+          heroLeft.append(val, den);
+          heroRight.textContent = `${state.showRemaining ? '剩余' : '已用'} ${formatPercentText(shownPct)}`;
+        } else if (isCycle) {
+          const val = document.createElement('span');
+          val.className = 'win-hero-val';
+          val.textContent = w.usedDisplay || formatPercentText(w.usedPercent);
+          heroLeft.appendChild(val);
+          heroRight.textContent = `已过 ${formatPercentText(w.usedPercent)}`;
+        } else {
+          const val = document.createElement('span');
+          val.className = 'win-hero-val';
+          val.textContent = formatPercentText(shownPct);
+          const tag = document.createElement('span');
+          tag.className = 'win-hero-den';
+          tag.textContent = state.showRemaining ? '剩余' : '已用';
+          heroLeft.append(val, tag);
+          if (typeof w.paceDeltaPercent === 'number') {
+            heroRight.className = w.paceDeltaPercent > 8 ? 'pace-fast' : 'pace-ok';
+            heroRight.textContent = w.paceDeltaPercent > 8 ? `超前 +${w.paceDeltaPercent.toFixed(0)}%` : '节奏稳健';
+          }
+        }
+        heroRow.append(heroLeft, heroRight);
+
+        // Line 3: Segmented Tick Meter
+        let tone = '';
+        if (isCycle) tone = 'accent';
+        else if (w.usedPercent >= 90) tone = 'crit';
+        else if (w.usedPercent >= 75) tone = 'warn';
+
+        let paceMarkerPct;
+        if (!isCycle && typeof w.paceDeltaPercent === 'number' && w.windowSeconds > 0 && w.resetsAt) {
+          const elapsed = Math.max(0, Math.min(100, w.usedPercent - w.paceDeltaPercent));
+          paceMarkerPct = state.showRemaining ? (100 - elapsed) : elapsed;
+        }
+
+        wEl.append(top, heroRow, buildTickMeter(shownPct, tone, paceMarkerPct));
         wList.appendChild(wEl);
       }
       card.appendChild(wList);
@@ -453,32 +596,71 @@
     if (item.balance) {
       const bBlock = document.createElement('div');
       bBlock.className = 'balance-block';
+      const hasLimit = item.balance.limit && item.balance.limit > 0;
 
-      const bMain = document.createElement('div');
-      bMain.className = 'balance-main';
-      const fig = document.createElement('div');
-      fig.className = 'balance-figure';
-      fig.textContent = `${item.balance.symbol}${Number(item.balance.available).toFixed(2)}`;
-      bMain.appendChild(fig);
+      if (hasLimit) {
+        const lim = Number(item.balance.limit);
+        const avail = Number(item.balance.available);
+        const used = item.balance.used != null ? Number(item.balance.used) : Math.max(0, lim - avail);
+        const usedPct = Math.max(0, Math.min(100, (used / lim) * 100));
+        const remPct = Math.max(0, Math.min(100, (avail / lim) * 100));
+        const shownPct = state.showRemaining ? remPct : usedPct;
+        const heroNum = state.showRemaining ? avail : used;
+        const tone = usedPct >= 90 ? 'crit' : (usedPct >= 75 ? 'warn' : '');
 
-      if (item.balance.limit && item.balance.limit > 0) {
-        const cap = document.createElement('span');
-        cap.className = 'win-label';
-        cap.textContent = `总额 ${item.balance.symbol}${Number(item.balance.limit).toFixed(2)}`;
-        bMain.appendChild(cap);
+        const bTop = document.createElement('div');
+        bTop.className = 'win-top';
+        const bLbl = document.createElement('span');
+        bLbl.className = 'win-label';
+        bLbl.textContent = state.showRemaining ? '可用余额' : '已消耗余额';
+        bTop.appendChild(bLbl);
+        if (item.balance.details && item.balance.details.length > 0) {
+          const lastMeta = item.balance.details[item.balance.details.length - 1];
+          const metaEl = document.createElement('span');
+          metaEl.className = 'win-reset';
+          metaEl.textContent = lastMeta.value;
+          bTop.appendChild(metaEl);
+        }
+
+        const heroRow = document.createElement('div');
+        heroRow.className = 'win-hero-row';
+        const heroLeft = document.createElement('div');
+        heroLeft.className = 'win-hero-left';
+        const val = document.createElement('span');
+        val.className = 'win-hero-val';
+        val.textContent = `${item.balance.symbol}${heroNum.toFixed(2)}`;
+        const den = document.createElement('span');
+        den.className = 'win-hero-den';
+        den.textContent = `/ ${item.balance.symbol}${lim.toFixed(2)}`;
+        heroLeft.append(val, den);
+
+        const heroRight = document.createElement('span');
+        heroRight.className = 'win-metric';
+        heroRight.textContent = `${state.showRemaining ? '剩余' : '已用'} ${formatPercentText(shownPct)}`;
+        heroRow.append(heroLeft, heroRight);
+
+        bBlock.append(bTop, heroRow, buildTickMeter(shownPct, tone));
+      } else {
+        const bMain = document.createElement('div');
+        bMain.className = 'win-hero-row';
+        const heroLeft = document.createElement('div');
+        heroLeft.className = 'win-hero-left';
+        const fig = document.createElement('span');
+        fig.className = 'win-hero-val';
+        fig.textContent = `${item.balance.symbol}${Number(item.balance.available).toFixed(2)}`;
+        const lbl = document.createElement('span');
+        lbl.className = 'win-hero-den';
+        lbl.textContent = '可用余额';
+        heroLeft.append(fig, lbl);
+        bMain.appendChild(heroLeft);
+        bBlock.appendChild(bMain);
       }
-      bBlock.appendChild(bMain);
 
       if (item.balance.details && item.balance.details.length > 0) {
-        const chips = document.createElement('div');
-        chips.className = 'detail-chips';
-        for (const d of item.balance.details) {
-          const c = document.createElement('span');
-          c.className = 'detail-chip';
-          c.textContent = `${d.label}: ${d.value}`;
-          chips.appendChild(c);
-        }
-        bBlock.appendChild(chips);
+        const line = document.createElement('div');
+        line.className = 'detail-line';
+        line.textContent = item.balance.details.map((d) => `${d.label} ${d.value}`).join('  ·  ');
+        bBlock.appendChild(line);
       }
       card.appendChild(bBlock);
     } else if ((!item.windows || item.windows.length === 0) && item.details && item.details.length > 0) {
@@ -493,15 +675,10 @@
       sMain.appendChild(fig);
       sBlock.appendChild(sMain);
 
-      const chips = document.createElement('div');
-      chips.className = 'detail-chips';
-      for (const d of item.details) {
-        const c = document.createElement('span');
-        c.className = 'detail-chip';
-        c.textContent = `${d.label}: ${d.value}`;
-        chips.appendChild(c);
-      }
-      sBlock.appendChild(chips);
+      const line = document.createElement('div');
+      line.className = 'detail-line';
+      line.textContent = item.details.map((d) => `${d.label} ${d.value}`).join('  ·  ');
+      sBlock.appendChild(line);
       card.appendChild(sBlock);
     }
 

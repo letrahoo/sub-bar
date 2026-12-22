@@ -30,7 +30,38 @@ App 启动时会拉起内置服务（`127.0.0.1:8328`），退出时自动关闭
 | DeepSeek、OpenRouter、Moonshot、SiliconFlow | API 余额 |
 | OpenAI 兼容计费接口（NewAPI / OneAPI） | API 余额 |
 | 自定义 HTTP JSON 接口 | 配额或余额 |
+| 本地命令 / 脚本（标准输出 JSON） | 配额或余额 |
 | 手动账本 / 固定周期订阅 | 配额或余额 |
+
+## 本地命令 / 脚本数据源
+
+「本地命令 / 脚本 (JSON)」直接执行本机可执行文件（不经 Shell，避免命令注入），并解析其标准输出的 JSON，可在一张卡片内同时展示余额与多窗口配额进度：
+
+```json
+{
+  "planLabel": "Pro",
+  "icon": "pulse",
+  "accentColor": "amber",
+  "currency": "USD",
+  "balance": {
+    "available": 120.5,
+    "used": 29.5,
+    "limit": 150,
+    "details": [{ "label": "扩展额度", "value": "$0.00" }]
+  },
+  "windows": [
+    {
+      "key": "monthly",
+      "label": "本月基础额度",
+      "used": 29.5,
+      "limit": 150,
+      "usedDisplay": "$29.50 / $150.00",
+      "resetsAt": "2027-01-01T00:00:00+08:00",
+      "windowSeconds": 2592000
+    }
+  ]
+}
+```
 
 ## OAuth 客户端凭据
 

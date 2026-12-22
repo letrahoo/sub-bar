@@ -206,6 +206,8 @@ func (s *Store) PutSnapshot(snap model.EntrySnapshot) error {
 			snap.Enabled = e.Enabled
 			snap.SortOrder = e.SortOrder
 			snap.Badge = coalesce(e.Badge, snap.Badge)
+			snap.Icon = coalesce(e.Icon, snap.Icon)
+			snap.AccentColor = coalesce(e.AccentColor, snap.AccentColor)
 			snap.AccountEmail = coalesce(e.AccountEmail, snap.AccountEmail)
 			snap.DashboardURL = coalesce(e.DashboardURL, snap.DashboardURL)
 			snap.Notes = e.Notes
@@ -337,6 +339,12 @@ func (s *Store) syncSnapshotMetadataLocked(incoming model.EntryConfig) {
 		snap.Kind = incoming.Kind
 		if incoming.Badge != "" {
 			snap.Badge = incoming.Badge
+		}
+		if incoming.Icon != "" {
+			snap.Icon = incoming.Icon
+		}
+		if incoming.AccentColor != "" {
+			snap.AccentColor = incoming.AccentColor
 		}
 		snap.AccountEmail = incoming.AccountEmail
 		snap.DashboardURL = incoming.DashboardURL
@@ -472,6 +480,8 @@ func (s *Store) BuildSnapshotResponse(providerNames map[string]string) model.Sna
 				ProviderLabel: providerNames[e.Provider],
 				Kind:          e.Kind,
 				Badge:         coalesce(e.Badge, strings.ToUpper(takeRunes(e.Provider, 3))),
+				Icon:          e.Icon,
+				AccentColor:   e.AccentColor,
 				Enabled:       e.Enabled,
 				Pinned:        e.Pinned,
 				SortOrder:     e.SortOrder,
@@ -492,6 +502,12 @@ func (s *Store) BuildSnapshotResponse(providerNames map[string]string) model.Sna
 			snap.SortOrder = e.SortOrder
 			if e.Badge != "" {
 				snap.Badge = e.Badge
+			}
+			if e.Icon != "" {
+				snap.Icon = e.Icon
+			}
+			if e.AccentColor != "" {
+				snap.AccentColor = e.AccentColor
 			}
 			if e.AccountEmail != "" {
 				snap.AccountEmail = e.AccountEmail
@@ -685,8 +701,8 @@ func entriesSameAccountSource(a, b model.EntryConfig) bool {
 	if provA == "" || provA != provB {
 		return false
 	}
-	// Independent manual ledgers and generic HTTP extractors can legitimately have multiple entries.
-	if provA == "manual" || provA == "custom_http" {
+	// Independent manual ledgers, generic HTTP extractors, and local command probes can legitimately have multiple entries.
+	if provA == "manual" || provA == "custom_http" || provA == "custom_command" {
 		return false
 	}
 	if normalizeBaseURLForDedup(provA, a.BaseURL) != normalizeBaseURLForDedup(provB, b.BaseURL) {
