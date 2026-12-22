@@ -28,6 +28,8 @@ type EntryConfig struct {
 	Provider       string    `json:"provider"`
 	Kind           EntryKind `json:"kind"`
 	Badge          string    `json:"badge,omitempty"`
+	Icon           string    `json:"icon,omitempty"`        // Optional icon preset ("pulse", "layers", "terminal", "sparkle", etc.)
+	AccentColor    string    `json:"accentColor,omitempty"` // Optional accent preset ("amber", "purple", "blue", "green", "orange", "red", "teal") or #RRGGBB
 	Enabled        bool      `json:"enabled"`
 	Pinned         bool      `json:"pinned"`
 	SortOrder      int       `json:"sortOrder"`
@@ -55,6 +57,11 @@ type EntryConfig struct {
 	AuthHeader string            `json:"authHeader,omitempty"`
 	AuthPrefix string            `json:"authPrefix,omitempty"`
 	Headers    map[string]string `json:"headers,omitempty"`
+
+	// Local command / script JSON probe settings (custom_command)
+	CommandPath           string `json:"commandPath,omitempty"`
+	CommandArgs           string `json:"commandArgs,omitempty"`
+	CommandTimeoutSeconds int    `json:"commandTimeoutSeconds,omitempty"`
 
 	// API status probe settings (e.g. Google Gemini API Key)
 	ProbeMode  string `json:"probeMode,omitempty"`  // "models" (zero-cost) | "generate" (minimal call for 402/429)
@@ -158,6 +165,8 @@ type EntrySnapshot struct {
 	ProviderLabel string    `json:"providerLabel"`
 	Kind          EntryKind `json:"kind"`
 	Badge         string    `json:"badge"`
+	Icon          string    `json:"icon,omitempty"`
+	AccentColor   string    `json:"accentColor,omitempty"`
 	Enabled       bool      `json:"enabled"`
 	Pinned        bool      `json:"pinned"`
 	SortOrder     int       `json:"sortOrder"`

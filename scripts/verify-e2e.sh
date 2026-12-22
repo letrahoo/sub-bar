@@ -222,7 +222,7 @@ try:
     pcode, _, pbody = http_call(f"{base}/api/providers")
     assert pcode == 200
     prov_ids = {p["id"] for p in json.loads(pbody)["providers"]}
-    for required in ["antigravity_oauth", "codex_oauth", "claude_oauth", "kimi_oauth", "gemini_api", "deepseek", "openrouter", "manual"]:
+    for required in ["antigravity_oauth", "codex_oauth", "claude_oauth", "kimi_oauth", "gemini_api", "deepseek", "openrouter", "custom_http", "custom_command", "manual"]:
         assert required in prov_ids, f"missing provider {required}"
 
     # 5. Create Gemini API Key entry against mock upstream (zero-cost models mode)
@@ -301,6 +301,43 @@ try:
     snap503 = json.loads(http_call(f"{base}/api/snapshot")[2])
     assert snap503["entries"][0]["status"] == "stale"
     assert len(snap503["entries"][0]["details"]) > 0
+
+    # 7b. Create custom_command entry executing a local script returning balance + quota windows
+    cmd_script = os.path.join(work_dir, "mock-quota.sh")
+    with open(cmd_script, "w", encoding="utf-8") as fh:
+        fh.write(
+            "#!/bin/sh\n"
+            'printf \'{"planLabel":"Team","icon":"pulse","accentColor":"amber","currency":"USD","balance":{"available":120.5,"used":29.5,"limit":150,"details":[{"label":"已用","value":"$29.50"}]},"windows":[{"key":"monthly","label":"本月额度","used":29.5,"limit":150,"usedDisplay":"$29.50 / $150.00","resetsAt":"2027-01-01T00:00:00Z","windowSeconds":2592000}]}\'\n'
+        )
+    os.chmod(cmd_script, 0o755)
+    cc_code, _, cc_body = http_call(
+        f"{base}/api/entries",
+        method="POST",
+        payload={
+            "name": "Local CLI Quota",
+            "provider": "custom_command",
+            "kind": "balance",
+            "badge": "CLI",
+            "enabled": True,
+            "pinned": False,
+            "commandPath": cmd_script,
+            "commandTimeoutSeconds": 10,
+        },
+    )
+    assert cc_code == 201, f"create custom_command failed ({cc_code}): {cc_body}"
+    cc_created = json.loads(cc_body)
+    cc_id = cc_created["entry"]["id"]
+    assert cc_created["snapshot"]["status"] == "ok"
+    assert cc_created["snapshot"]["icon"] == "pulse"
+    assert cc_created["snapshot"]["accentColor"] == "amber"
+    assert cc_created["snapshot"]["primaryMetric"] == "$120.50"
+    assert cc_created["snapshot"]["balance"]["available"] == 120.5
+    assert len(cc_created["snapshot"]["windows"]) == 1
+    assert cc_created["snapshot"]["windows"][0]["usedDisplay"] == "$29.50 / $150.00"
+
+    # Clean up custom_command entry before persistence/dedup step
+    cc_del, _, _ = http_call(f"{base}/api/entries/{cc_id}", method="DELETE")
+    assert cc_del == 200
 
     # 8. Graceful shutdown, seed duplicate OAuth entries on disk, restart & verify startup dedup + persistence
     stop_server(proc)

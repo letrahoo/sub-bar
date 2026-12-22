@@ -185,6 +185,8 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 		snap.ProviderLabel = providerLabel
 		snap.Kind = cfg.Kind
 		snap.Badge = badge
+		snap.Icon = coalesceStrPoller(cfg.Icon, snap.Icon)
+		snap.AccentColor = coalesceStrPoller(cfg.AccentColor, snap.AccentColor)
 		snap.Enabled = false
 		snap.Pinned = cfg.Pinned
 		snap.SortOrder = cfg.SortOrder
@@ -208,6 +210,8 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 			ProviderLabel: providerLabel,
 			Kind:          cfg.Kind,
 			Badge:         badge,
+			Icon:          cfg.Icon,
+			AccentColor:   cfg.AccentColor,
 			Enabled:       true,
 			Pinned:        cfg.Pinned,
 			SortOrder:     cfg.SortOrder,
@@ -242,6 +246,8 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 		if hasPrev && prev.HasMetrics() {
 			prev.Name = cfg.Name
 			prev.Badge = badge
+			prev.Icon = coalesceStrPoller(cfg.Icon, prev.Icon)
+			prev.AccentColor = coalesceStrPoller(cfg.AccentColor, prev.AccentColor)
 			prev.Pinned = cfg.Pinned
 			prev.Enabled = true
 			prev.SortOrder = cfg.SortOrder
@@ -263,6 +269,8 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 			ProviderLabel: providerLabel,
 			Kind:          cfg.Kind,
 			Badge:         badge,
+			Icon:          cfg.Icon,
+			AccentColor:   cfg.AccentColor,
 			Enabled:       true,
 			Pinned:        cfg.Pinned,
 			SortOrder:     cfg.SortOrder,
@@ -286,6 +294,9 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 		accountEmail = res.AccountEmail
 	}
 
+	icon := coalesceStrPoller(cfg.Icon, res.Icon)
+	accent := coalesceStrPoller(cfg.AccentColor, res.AccentColor)
+
 	return model.EntrySnapshot{
 		ID:            cfg.ID,
 		Name:          cfg.Name,
@@ -293,6 +304,8 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 		ProviderLabel: providerLabel,
 		Kind:          cfg.Kind,
 		Badge:         badge,
+		Icon:          icon,
+		AccentColor:   accent,
 		Enabled:       true,
 		Pinned:        cfg.Pinned,
 		SortOrder:     cfg.SortOrder,
@@ -311,4 +324,11 @@ func (p *Poller) executeProbe(ctx context.Context, cfg model.EntryConfig) model.
 		FetchedAt:     &now,
 		NextRefreshAt: &next,
 	}
+}
+
+func coalesceStrPoller(a, b string) string {
+	if strings.TrimSpace(a) != "" {
+		return strings.TrimSpace(a)
+	}
+	return strings.TrimSpace(b)
 }

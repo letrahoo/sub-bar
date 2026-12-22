@@ -398,7 +398,7 @@ struct EntryEditorView: View {
             let raw = (fieldValues[f.key] ?? f.default ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if f.type == "number" {
                 if !raw.isEmpty {
-                    if f.key == "billingDay", let iv = Int(raw) {
+                    if f.key == "billingDay" || f.key == "commandTimeoutSeconds", let iv = Int(raw) {
                         body[f.key] = iv
                     } else if let dv = Double(raw) {
                         body[f.key] = dv
@@ -555,11 +555,17 @@ struct EntryEditorView: View {
             if let v = cfg.method { fv["method"] = v }
             if let v = cfg.authHeader { fv["authHeader"] = v }
             if let v = cfg.authPrefix { fv["authPrefix"] = v }
+            if let v = cfg.commandPath { fv["commandPath"] = v }
+            if let v = cfg.commandArgs { fv["commandArgs"] = v }
+            if let v = cfg.commandTimeoutSeconds, v > 0 { fv["commandTimeoutSeconds"] = String(v) }
+            if let v = cfg.icon { fv["icon"] = v }
+            if let v = cfg.accentColor { fv["accentColor"] = v }
             if let v = cfg.probeMode { fv["probeMode"] = v }
             if let v = cfg.probeModel { fv["probeModel"] = v }
             if let v = cfg.currency { fv["currency"] = v }
             if let v = cfg.scale, v != 0 { fv["scale"] = String(v) }
             if let v = cfg.lowThreshold { fv["lowThreshold"] = String(v) }
+            if let v = cfg.warnPercent { fv["warnPercent"] = String(v) }
             if let v = cfg.balancePath { fv["balancePath"] = v }
             if let v = cfg.usedPath { fv["usedPath"] = v }
             if let v = cfg.limitPath { fv["limitPath"] = v }
